@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>導數存在性即時互動擂台 | 微積分課堂互動系統</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <!-- KaTeX for crisp math rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Firebase v10 Compat SDK (Standard script, compatible with GitHub Pages) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 45%, #e0e7ff 100%);
+      min-height: 100vh;
+      color: #1e293b;
+      overflow-x: hidden;
+    }
+
+    /* Kahoot-style 3D tactile buttons */
+    .kahoot-btn {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+    }
+    .kahoot-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.04);
+    }
+    .kahoot-btn:active:not(:disabled) {
+      transform: translateY(2px);
+    }
+    .kahoot-red {
+      background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+      box-shadow: 0 5px 0 #991b1b;
+    }
+    .kahoot-blue {
+      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+      box-shadow: 0 5px 0 #1e40af;
+    }
+    .kahoot-yellow {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      box-shadow: 0 5px 0 #92400e;
+    }
+    .kahoot-green {
+      background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+      box-shadow: 0 5px 0 #065f46;
+    }
+
+    /* Glass card effect */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow: 0 12px 32px -8px rgba(30, 41, 59, 0.08);
+    }
+
+    /* Confetti canvas overlay */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    @keyframes timerPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .timer-urgent {
+      animation: timerPulse 0.7s infinite;
+    }
+
+    .bar-fill {
+      transition: height 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-200 selection:text-indigo-900">
+  <!-- Confetti Canvas for Leaderboard -->
+  <canvas id="confetti-canvas" class="hidden"></canvas>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Custom Confirmation Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+      <h3 id="confirm-title" class="text-xl font-bold text-slate-800 mb-2">確認操作</h3>
+      <p id="confirm-message" class="text-slate-600 mb-6 leading-relaxed"></p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2.5 rounded-xl font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">取消</button>
+        <button id="confirm-ok-btn" type="button" class="px-5 py-2.5 rounded-xl font-semibold text-white bg-rose-600 hover:bg-rose-700 transition shadow-md">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white font-black text-lg shadow-md">
+          f'
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight text-slate-800 leading-tight">導數存在性即時互動擂台</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">高中微積分概念探究・即時同步作答系統</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <!-- Connection Status Badge -->
+        <div id="sync-badge" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          <span>連線中...</span>
+        </div>
+
+        <!-- User Role Badge & Logout -->
+        <div id="user-header-info" class="hidden items-center gap-2">
+          <span id="header-role-badge" class="px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"></span>
+          <button id="logout-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 transition border border-slate-200">
+            登出
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Offline / Permission Warning Banner -->
+  <div id="local-mode-banner" class="hidden bg-amber-500 text-white text-center px-4 py-2 text-xs sm:text-sm font-bold shadow-sm">
+    ⚠️ 目前處於離線預覽模式（若 Firebase 規則為鎖定模式或網路受限，僅供本機單機測試；登入功能仍可正常使用）
+  </div>
+
+  <!-- Main Content Area -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+    <!-- ==================== VIEW 1: LOGIN SCREEN ==================== -->
+    <section id="view-login" class="max-w-xl mx-auto mt-4 sm:mt-10">
+      <div class="text-center mb-8">
+        <span class="inline-block px-4 py-1.5 rounded-full bg-indigo-100 text-indigo-700 font-bold text-sm mb-3">
+          微積分即時課堂互動
+        </span>
+        <h2 class="text-3xl sm:text-4xl font-black text-slate-800 tracking-tight mb-3">
+          歡迎來到導數擂台！
+        </h2>
+        <p class="text-slate-600 text-sm sm:text-base">
+          透過函數圖形與切線，即時探索導數存在與否的關鍵條件。
+        </p>
+      </div>
+
+      <div class="glass-card rounded-3xl overflow-hidden">
+        <!-- Role Tabs -->
+        <div class="grid grid-cols-2 bg-slate-100/80 p-1.5 gap-1.5 border-b border-slate-200">
+          <button id="tab-student" type="button" class="py-3 rounded-2xl font-bold text-base transition bg-white text-indigo-700 shadow-sm">
+            👨‍🎓 學生登入
+          </button>
+          <button id="tab-teacher" type="button" class="py-3 rounded-2xl font-bold text-base transition text-slate-500 hover:text-slate-700">
+            👩‍🏫 教師登入
+          </button>
+        </div>
+
+        <!-- Student Login Form -->
+        <form id="form-student-login" class="p-6 sm:p-8 space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-bold text-slate-700 mb-1.5" for="input-class">班級</label>
+              <input id="input-class" type="text" required placeholder="例如：301"
+                class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition text-base font-medium" />
+            </div>
+            <div>
+              <label class="block text-sm font-bold text-slate-700 mb-1.5" for="input-seat">座號</label>
+              <input id="input-seat" type="number" min="1" max="99" required placeholder="例如：12"
+                class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition text-base font-medium" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-slate-700 mb-1.5" for="input-name">姓名</label>
+            <input id="input-name" type="text" required placeholder="請輸入您的姓名"
+              class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition text-base font-medium" />
+          </div>
+          <button type="submit" id="btn-student-join"
+            class="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-lg shadow-lg shadow-indigo-200 transition transform active:scale-[0.99]">
+            加入課堂
+          </button>
+        </form>
+
+        <!-- Teacher Login Form -->
+        <form id="form-teacher-login" class="p-6 sm:p-8 space-y-5 hidden">
+          <div>
+            <label class="block text-sm font-bold text-slate-700 mb-1.5" for="input-teacher-pwd">教師控制台密碼</label>
+            <input id="input-teacher-pwd" type="password" required placeholder="請輸入教師密碼"
+              class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition text-base font-medium" />
+            <p class="text-xs text-slate-400 mt-2">提示：輸入密碼後按 Enter 或點擊下方按鈕即可進入大屏控制台。</p>
+          </div>
+          <button type="submit" id="btn-teacher-login"
+            class="w-full py-3.5 rounded-xl bg-gradient-to-r from-slate-800 to-indigo-900 hover:from-slate-900 hover:to-indigo-950 text-white font-bold text-lg shadow-lg transition transform active:scale-[0.99]">
+            進入教師大屏控制台
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: TEACHER DASHBOARD (BIG SCREEN) ==================== -->
+    <section id="view-teacher" class="hidden space-y-6">
+      <!-- Teacher Top Control Bar -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div class="px-4 py-2 rounded-xl bg-indigo-50 border border-indigo-100">
+            <span class="text-xs font-bold text-indigo-500 block">目前狀態</span>
+            <span id="teacher-phase-label" class="text-base sm:text-lg font-black text-indigo-900">等待學生加入</span>
+          </div>
+          <div class="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-100">
+            <span class="text-xs font-bold text-emerald-600 block">線上學生人數</span>
+            <span id="teacher-student-count" class="text-base sm:text-lg font-black text-emerald-900">0 人</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-teacher-start" type="button" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md transition">
+            🚀 開始測驗
+          </button>
+          <button id="btn-teacher-reveal" type="button" class="hidden px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-md transition">
+            🔔 提前結束作答 / 公布答案
+          </button>
+          <button id="btn-teacher-next" type="button" class="hidden px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md transition">
+            ➡️ 下一題
+          </button>
+          <button id="btn-teacher-leaderboard" type="button" class="hidden px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold shadow-md transition">
+            🏆 查看最終排名
+          </button>
+          <button id="btn-teacher-reset" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-700 font-bold border border-slate-200 transition">
+            🔄 重置本場測驗
+          </button>
+        </div>
+      </div>
+
+      <!-- TEACHER LOBBY SUB-VIEW -->
+      <div id="teacher-lobby-panel" class="glass-card rounded-3xl p-6 sm:p-8">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-200">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-slate-800">課堂大廳・等待學生加入</h2>
+            <p class="text-slate-500 mt-1">請學生輸入班級、座號與姓名加入，全員到齊後點擊「開始測驗」。</p>
+          </div>
+          <div class="text-right">
+            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-indigo-600 text-white font-bold text-lg shadow-md">
+              <span>共 4 題微積分挑戰</span>
+            </span>
+          </div>
+        </div>
+
+        <div id="teacher-lobby-students" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 min-h-[160px] content-start"></div>
+        <div id="teacher-lobby-empty" class="text-center py-10 text-slate-400">
+          <div class="text-4xl mb-2">👋</div>
+          <p class="font-semibold text-lg">目前尚無學生加入，等待第一位挑戰者...</p>
+        </div>
+      </div>
+
+      <!-- TEACHER QUESTION / REVEAL SUB-VIEW -->
+      <div id="teacher-quiz-panel" class="hidden space-y-6">
+        <!-- Question Header & Timer -->
+        <div class="glass-card rounded-3xl p-5 sm:p-6">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-2 flex-1">
+              <div class="flex items-center gap-2.5">
+                <span id="teacher-q-badge" class="px-3.5 py-1 rounded-full bg-indigo-600 text-white font-black text-sm">第 1 / 4 題</span>
+                <span id="teacher-q-tag" class="px-3 py-1 rounded-full bg-violet-100 text-violet-800 font-bold text-sm">多項式函數</span>
+              </div>
+              <h2 id="teacher-q-prompt" class="text-xl sm:text-2xl font-bold text-slate-800 leading-snug"></h2>
+            </div>
+
+            <!-- Countdown Circle & Answered Counter -->
+            <div class="flex items-center gap-4 shrink-0">
+              <div class="text-center px-4 py-2 rounded-2xl bg-slate-100 border border-slate-200">
+                <div class="text-xs font-bold text-slate-500">已作答人數</div>
+                <div id="teacher-answered-ratio" class="text-2xl font-black text-indigo-700">0 / 0</div>
+              </div>
+              <div id="teacher-timer-box" class="w-20 h-20 rounded-full bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex flex-col items-center justify-center shadow-lg border-4 border-indigo-200">
+                <span id="teacher-timer-val" class="text-3xl font-black leading-none">30</span>
+                <span class="text-[10px] font-bold opacity-80">秒</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main 2-Column Big Screen Content -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Left: Function & Tangent Graph -->
+          <div class="lg:col-span-7 glass-card rounded-3xl p-4 sm:p-5 flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="font-black text-slate-700 text-lg flex items-center gap-2">
+                <span>📈 函數圖形</span>
+                <span id="teacher-graph-subtitle" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">觀察四個候選點</span>
+              </h3>
+              <div id="teacher-formula-display" class="text-sm sm:text-base font-bold text-indigo-800 bg-indigo-50 px-3 py-1 rounded-xl border border-indigo-100"></div>
+            </div>
+            <div class="relative w-full aspect-[4/3] bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-inner">
+              <canvas id="teacher-canvas" class="w-full h-full block"></canvas>
+            </div>
+            <div id="teacher-options-legend" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4"></div>
+          </div>
+
+          <!-- Right: Live Progress OR Reveal Chart -->
+          <div class="lg:col-span-5 flex flex-col gap-6">
+            <!-- Live Answering Progress Panel -->
+            <div id="teacher-live-progress" class="glass-card rounded-3xl p-5 flex-1 flex flex-col">
+              <h3 class="font-black text-slate-800 text-lg mb-1">⚡ 即時作答情形</h3>
+              <p class="text-xs text-slate-500 mb-4">學生送出答案後會即時亮燈（公布答案前隱藏選項）</p>
+              <div id="teacher-live-student-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 overflow-y-auto max-h-[380px] pr-1 content-start"></div>
+            </div>
+
+            <!-- Reveal Panel -->
+            <div id="teacher-reveal-panel" class="hidden glass-card rounded-3xl p-5 flex-1 flex flex-col justify-between space-y-5">
+              <div>
+                <h3 class="font-black text-slate-800 text-lg mb-4">📊 作答分布統計</h3>
+                <div id="teacher-bar-chart" class="grid grid-cols-4 gap-3 items-end h-48 pt-6 px-2 border-b-2 border-slate-200"></div>
+              </div>
+
+              <div class="bg-indigo-50/90 border border-indigo-200 rounded-2xl p-4">
+                <div class="flex items-center gap-2 font-black text-indigo-900 mb-1.5">
+                  <span>💡 觀念解析</span>
+                </div>
+                <p id="teacher-explanation-text" class="text-sm sm:text-base text-slate-700 leading-relaxed"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TEACHER LEADERBOARD SUB-VIEW -->
+      <div id="teacher-leaderboard-panel" class="hidden space-y-6"></div>
+    </section>
+
+    <!-- ==================== VIEW 3: STUDENT INTERFACE ==================== -->
+    <section id="view-student" class="hidden max-w-3xl mx-auto space-y-5">
+      <!-- Student Info Bar -->
+      <div class="glass-card rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-700 font-black flex items-center justify-center text-lg">
+            🎓
+          </div>
+          <div>
+            <div id="student-profile-name" class="font-black text-slate-800 text-base sm:text-lg"></div>
+            <div id="student-profile-meta" class="text-xs font-semibold text-slate-500"></div>
+          </div>
+        </div>
+        <div class="text-right px-4 py-1.5 rounded-xl bg-amber-50 border border-amber-200">
+          <div class="text-[11px] font-bold text-amber-600">目前總分</div>
+          <div id="student-total-score" class="text-xl font-black text-amber-700">0</div>
+        </div>
+      </div>
+
+      <!-- STUDENT LOBBY -->
+      <div id="student-lobby-panel" class="glass-card rounded-3xl p-8 sm:p-12 text-center space-y-4">
+        <div class="w-20 h-20 mx-auto rounded-full bg-indigo-100 flex items-center justify-center text-4xl animate-bounce">
+          ⏳
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black text-slate-800">已成功加入課堂！</h2>
+        <p class="text-slate-600 text-base">請看大螢幕，等待老師點擊「開始測驗」。</p>
+        <div class="inline-block px-4 py-2 rounded-full bg-slate-100 text-slate-600 text-sm font-semibold mt-2">
+          答對才給分，越快答對分數越高（500 ~ 1000 分）！
+        </div>
+      </div>
+
+      <!-- STUDENT QUESTION / REVEAL -->
+      <div id="student-quiz-panel" class="hidden space-y-5">
+        <div class="glass-card rounded-3xl p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="student-q-badge" class="px-3 py-1 rounded-full bg-indigo-600 text-white font-black text-xs sm:text-sm">第 1 / 4 題</span>
+            <div id="student-timer-pill" class="px-3.5 py-1 rounded-full bg-indigo-50 text-indigo-700 font-black text-sm border border-indigo-200">
+              ⏱️ 剩餘 <span id="student-timer-val">30</span> 秒
+            </div>
+          </div>
+          <h2 id="student-q-prompt" class="text-lg sm:text-xl font-bold text-slate-800 leading-snug"></h2>
+          <div id="student-formula-display" class="text-center py-2 px-3 bg-indigo-50/70 rounded-xl border border-indigo-100 text-indigo-900 font-bold"></div>
+
+          <div class="relative w-full aspect-[4/3] bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-inner">
+            <canvas id="student-canvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+        <!-- 4 Kahoot Answer Buttons -->
+        <div id="student-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+
+        <!-- Student Locked-in Waiting Banner -->
+        <div id="student-locked-banner" class="hidden glass-card rounded-2xl p-5 text-center border-2 border-indigo-200 bg-indigo-50/70">
+          <div class="text-2xl mb-1">✅</div>
+          <h3 class="font-black text-indigo-900 text-lg">答案已送出！</h3>
+          <p id="student-locked-choice" class="text-sm text-indigo-700 font-semibold mt-1"></p>
+          <p class="text-xs text-slate-500 mt-1">請等待倒數結束或老師公布答案...</p>
+        </div>
+
+        <!-- Student Reveal Feedback Banner -->
+        <div id="student-feedback-banner" class="hidden rounded-3xl p-5 sm:p-6 text-white shadow-lg space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 id="student-feedback-title" class="text-2xl font-black"></h3>
+            <span id="student-feedback-points" class="px-3.5 py-1 rounded-full bg-white/20 font-black text-lg"></span>
+          </div>
+          <p id="student-feedback-explain" class="text-sm sm:text-base opacity-95 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <!-- STUDENT LEADERBOARD -->
+      <div id="student-leaderboard-panel" class="hidden space-y-6"></div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. FIREBASE REALTIME DATABASE CONFIGURATION
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyC-vwjwZjVO78ckfpT59h13OdgaqVYEIhw",
+      authDomain: "math-quiz-21401.firebaseapp.com",
+      databaseURL: "https://math-quiz-21401-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "math-quiz-21401",
+      storageBucket: "math-quiz-21401.firebasestorage.app",
+      messagingSenderId: "183223172505",
+      appId: "1:183223172505:web:105523fda20b65d7832708"
+    };
+
+    const TOTAL_TIME = 30; // seconds per question
+    const TEACHER_PASSWORD = 'teacher';
+
+    // Kahoot option visual theme
+    const OPTION_STYLES = [
+      { label: 'A', symbol: '▲', btnClass: 'kahoot-red', bgHex: '#ef4444', lightBg: 'bg-red-50 border-red-200 text-red-800', barBg: 'bg-red-500' },
+      { label: 'B', symbol: '◆', btnClass: 'kahoot-blue', bgHex: '#3b82f6', lightBg: 'bg-blue-50 border-blue-200 text-blue-800', barBg: 'bg-blue-500' },
+      { label: 'C', symbol: '●', btnClass: 'kahoot-yellow', bgHex: '#f59e0b', lightBg: 'bg-amber-50 border-amber-200 text-amber-800', barBg: 'bg-amber-500' },
+      { label: 'D', symbol: '■', btnClass: 'kahoot-green', bgHex: '#10b981', lightBg: 'bg-emerald-50 border-emerald-200 text-emerald-800', barBg: 'bg-emerald-500' }
+    ];
+
+    // =========================================================================
+    // 2. QUESTION BANK & MATHEMATICAL DEFINITIONS
+    // =========================================================================
+    const QUESTIONS = [
+      {
+        id: 0,
+        tag: '多項式函數',
+        prompt: '觀察多項式函數 f(x) = 3x⁴ - 2x³ - 5x² + x - 8 的圖形，請問在下列哪一個 x 值處「導數存在」？（全選皆對）',
+        formulaTex: 'f(x) = 3x^4 - 2x^3 - 5x^2 + x - 8',
+        options: [
+          { text: 'x = -1', x: -1 },
+          { text: 'x = 0', x: 0 },
+          { text: 'x = 1', x: 1 },
+          { text: 'x = 2', x: 2 }
+        ],
+        correctIndices: [0, 1, 2, 3], // All 4 options are correct
+        xRange: [-2.2, 2.8],
+        yRange: [-18, 22],
+        type: 'poly',
+        fn: (x) => 3 * Math.pow(x, 4) - 2 * Math.pow(x, 3) - 5 * Math.pow(x, 2) + x - 8,
+        deriv: (x) => 12 * Math.pow(x, 3) - 6 * Math.pow(x, 2) - 10 * x + 1,
+        explanation: '多項式函數在所有實數點皆平滑且連續，因此這四個位置的導數皆存在！圖中已繪出各點切線：f\'(-1) = -7、f\'(0) = 1、f\'(1) = -3、f\'(2) = 53。'
+      },
+      {
+        id: 1,
+        tag: '絕對值函數',
+        prompt: '觀察絕對值函數 f(x) = |x - 2| 的圖形，請問在下列哪一個 x 值處「導數不存在」？',
+        formulaTex: 'f(x) = |x - 2|',
+        options: [
+          { text: 'x = -1', x: -1 },
+          { text: 'x = 0', x: 0 },
+          { text: 'x = 2', x: 2 },
+          { text: 'x = 4', x: 4 }
+        ],
+        correctIndices: [2], // x = 2
+        xRange: [-2, 6],
+        yRange: [-1, 5],
+        type: 'abs',
+        fn: (x) => Math.abs(x - 2),
+        deriv: (x) => (x < 2 ? -1 : x > 2 ? 1 : null),
+        explanation: '在 x = 2 處形成「尖點」，左導數為 -1、右導數為 +1，左右導數不相等，因此 f\'(2) 不存在；其餘三點皆有明確切線。'
+      },
+      {
+        id: 2,
+        tag: '高斯函數（階梯函數）',
+        prompt: '觀察高斯函數 f(x) = [x]（不大於 x 的最大整數）的圖形，請問在下列哪一個 x 值處「導數不存在」？',
+        formulaTex: 'f(x) = [x]',
+        options: [
+          { text: 'x = -0.5', x: -0.5 },
+          { text: 'x = 0.5', x: 0.5 },
+          { text: 'x = 2', x: 2 },
+          { text: 'x = 2.5', x: 2.5 }
+        ],
+        correctIndices: [2], // x = 2
+        xRange: [-1.5, 4.2],
+        yRange: [-2.5, 4.5],
+        type: 'floor',
+        fn: (x) => Math.floor(x),
+        deriv: (x) => (Number.isInteger(x) ? null : 0),
+        explanation: '高斯函數在所有整數點（如 x = 2）發生跳躍不連續；「可微必連續」，不連續點處導數必不存在。其餘非整數點皆位於水平線段上，切線斜率為 0。'
+      },
+      {
+        id: 3,
+        tag: '分段定義多項式函數',
+        prompt: '觀察分段定義函數 f(x) 的圖形，請問在下列哪一個 x 值處「導數不存在」？',
+        formulaTex: 'f(x) = \\begin{cases} x^2 & (x \\le 1) \\\\ -x + 2 & (x > 1) \\end{cases}',
+        options: [
+          { text: 'x = -1', x: -1 },
+          { text: 'x = 0', x: 0 },
+          { text: 'x = 1', x: 1 },
+          { text: 'x = 3', x: 3 }
+        ],
+        correctIndices: [2], // x = 1
+        xRange: [-2.5, 4.5],
+        yRange: [-2.5, 5],
+        type: 'piecewise',
+        fn: (x) => (x <= 1 ? x * x : -x + 2),
+        deriv: (x) => (x < 1 ? 2 * x : x > 1 ? -1 : null),
+        explanation: '雖然在分段點 x = 1 處函數連續（f(1) = 1），但左導數為 2(1) = 2，右導數為 -1，左右切線斜率不同（圖中紅藍虛線），故 f\'(1) 不存在！'
+      }
+    ];
+
+    // =========================================================================
+    // 3. APPLICATION STATE & DATABASE HELPERS
+    // =========================================================================
+    let db = null;
+    let isLocalMode = false;
+    let userRole = null; // null | 'teacher' | 'student'
+    let studentDocId = null;
+    let studentProfile = null;
+
+    let quizState = {
+      phase: 'lobby', // 'lobby' | 'question' | 'reveal' | 'leaderboard'
+      currentQuestionIndex: 0,
+      questionStartTime: 0,
+      sessionVersion: 1
+    };
+    let studentsMap = {};
+    let timerInterval = null;
+    let confettiAnimId = null;
+
+    async function setQuizState(newState) {
+      if (isLocalMode || !db) {
+        const changed = quizState.phase !== newState.phase || quizState.currentQuestionIndex !== newState.currentQuestionIndex;
+        quizState = { ...quizState, ...newState };
+        renderCurrentRoleView(changed);
+        return;
+      }
+      try {
+        await db.ref('quizRoom/state').set(newState);
+      } catch (err) {
+        console.error('RTDB setQuizState error:', err);
+        enableLocalFallback('Firebase 寫入受限，已切換為離線預覽模式');
+        const changed = quizState.phase !== newState.phase || quizState.currentQuestionIndex !== newState.currentQuestionIndex;
+        quizState = { ...quizState, ...newState };
+        renderCurrentRoleView(changed);
+      }
+    }
+
+    async function updateQuizState(partialState) {
+      if (isLocalMode || !db) {
+        const next = { ...quizState, ...partialState };
+        const changed = quizState.phase !== next.phase || quizState.currentQuestionIndex !== next.currentQuestionIndex;
+        quizState = next;
+        renderCurrentRoleView(changed);
+        return;
+      }
+      try {
+        await db.ref('quizRoom/state').update(partialState);
+      } catch (err) {
+        console.error('RTDB updateQuizState error:', err);
+        enableLocalFallback('Firebase 寫入受限，已切換為離線預覽模式');
+        const next = { ...quizState, ...partialState };
+        const changed = quizState.phase !== next.phase || quizState.currentQuestionIndex !== next.currentQuestionIndex;
+        quizState = next;
+        renderCurrentRoleView(changed);
+      }
+    }
+
+    async function saveStudentRecord(id, data) {
+      if (isLocalMode || !db) {
+        studentsMap[id] = { id, ...data };
+        renderCurrentRoleView(false);
+        return;
+      }
+      try {
+        await db.ref(`quizRoom/students/${id}`).set(data);
+      } catch (err) {
+        console.error('RTDB saveStudentRecord error:', err);
+        enableLocalFallback('Firebase 寫入受限，已切換為離線預覽模式');
+        studentsMap[id] = { id, ...data };
+        renderCurrentRoleView(false);
+      }
+    }
+
+    async function updateStudentRecord(id, partialData) {
+      if (isLocalMode || !db) {
+        studentsMap[id] = { ...(studentsMap[id] || { id }), ...partialData };
+        renderCurrentRoleView(false);
+        return;
+      }
+      try {
+        await db.ref(`quizRoom/students/${id}`).update(partialData);
+      } catch (err) {
+        console.error('RTDB updateStudentRecord error:', err);
+        enableLocalFallback('Firebase 寫入受限，已切換為離線預覽模式');
+        studentsMap[id] = { ...(studentsMap[id] || { id }), ...partialData };
+        renderCurrentRoleView(false);
+      }
+    }
+
+    async function clearAllStudents() {
+      if (isLocalMode || !db) {
+        studentsMap = {};
+        renderCurrentRoleView(false);
+        return;
+      }
+      try {
+        await db.ref('quizRoom/students').remove();
+      } catch (err) {
+        console.error('RTDB clearAllStudents error:', err);
+        studentsMap = {};
+        renderCurrentRoleView(false);
+      }
+    }
+
+    // =========================================================================
+    // 4. UI UTILITIES (TOAST, MODAL, KATEX)
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-slate-800 text-white',
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg font-bold text-sm transition-all duration-300 transform translate-y-0 opacity-100 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function showConfirmModal(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirm-modal');
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+          resolve(result);
+        };
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+      });
+    }
+
+    function renderKaTeX(el, tex) {
+      if (!el) return;
+      if (window.katex) {
+        try {
+          window.katex.render(tex, el, { throwOnError: false, displayMode: false });
+          return;
+        } catch (e) {
+          console.warn('KaTeX render fallback:', e);
+        }
+      }
+      el.textContent = tex;
+    }
+
+    // =========================================================================
+    // 5. FIREBASE REALTIME DATABASE INITIALIZATION
+    // =========================================================================
+    function enableLocalFallback(reasonText) {
+      isLocalMode = true;
+      const badge = document.getElementById('sync-badge');
+      const banner = document.getElementById('local-mode-banner');
+      banner.classList.remove('hidden');
+      badge.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+      badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>${reasonText || '離線預覽模式'}</span>`;
+    }
+
+    function initFirebase() {
+      const badge = document.getElementById('sync-badge');
+      const banner = document.getElementById('local-mode-banner');
+
+      if (typeof firebase === 'undefined') {
+        enableLocalFallback('離線預覽模式');
+        return;
+      }
+
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        db = firebase.database();
+
+        db.ref('.info/connected').on('value', (snap) => {
+          if (snap.val() === true) {
+            isLocalMode = false;
+            banner.classList.add('hidden');
+            badge.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+            badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Firebase 雲端即時連線中</span>';
+          } else if (!isLocalMode) {
+            badge.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+            badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span><span>連線同步中...</span>';
+          }
+        });
+
+        setupRealtimeListeners();
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        enableLocalFallback('離線預覽模式');
+      }
+    }
+
+    function setupRealtimeListeners() {
+      if (!db) return;
+
+      db.ref('quizRoom/state').on(
+        'value',
+        (snap) => {
+          const data = snap.val();
+          if (data) {
+            const prevPhase = quizState.phase;
+            const prevQ = quizState.currentQuestionIndex;
+            quizState = {
+              phase: data.phase || 'lobby',
+              currentQuestionIndex: data.currentQuestionIndex || 0,
+              questionStartTime: data.questionStartTime || 0,
+              sessionVersion: data.sessionVersion || 1
+            };
+            renderCurrentRoleView(prevPhase !== quizState.phase || prevQ !== quizState.currentQuestionIndex);
+          } else {
+            db.ref('quizRoom/state').set(quizState).catch(() => {});
+          }
+        },
+        (err) => {
+          console.error('State listener error:', err);
+          enableLocalFallback('權限受限（離線模式）');
+        }
+      );
+
+      db.ref('quizRoom/students').on(
+        'value',
+        (snap) => {
+          const data = snap.val() || {};
+          const map = {};
+          Object.keys(data).forEach((key) => {
+            map[key] = { id: key, ...data[key] };
+          });
+          studentsMap = map;
+          renderCurrentRoleView(false);
+        },
+        (err) => {
+          console.error('Students listener error:', err);
+        }
+      );
+    }
+
+    // =========================================================================
+    // 6. CANVAS FUNCTION & TANGENT LINE RENDERER
+    // =========================================================================
+    function drawQuestionGraph(canvasId, question, showTangents) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      const pad = { top: 24, right: 24, bottom: 32, left: 38 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      const [xMin, xMax] = question.xRange;
+      const [yMin, yMax] = question.yRange;
+
+      const toX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const toY = (y) => pad.top + ((yMax - y) / (yMax - yMin)) * plotH;
+
+      // Clear background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+
+      // Draw subtle grid
+      ctx.strokeStyle = '#f1f5f9';
+      ctx.lineWidth = 1;
+      const xStep = (xMax - xMin) > 8 ? 2 : 1;
+      const yStep = (yMax - yMin) > 20 ? 5 : (yMax - yMin) > 10 ? 2 : 1;
+
+      for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx += xStep) {
+        const px = toX(gx);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, H - pad.bottom);
+        ctx.stroke();
+      }
+      for (let gy = Math.ceil(yMin / yStep) * yStep; gy <= Math.floor(yMax); gy += yStep) {
+        const py = toY(gy);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(W - pad.right, py);
+        ctx.stroke();
+      }
+
+      // Draw Axes
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.6;
+      const zeroX = toX(0);
+      const zeroY = toY(0);
+
+      if (zeroY >= pad.top && zeroY <= H - pad.bottom) {
+        ctx.beginPath();
+        ctx.moveTo(pad.left, zeroY);
+        ctx.lineTo(W - pad.right, zeroY);
+        ctx.stroke();
+      }
+      if (zeroX >= pad.left && zeroX <= W - pad.right) {
+        ctx.beginPath();
+        ctx.moveTo(zeroX, pad.top);
+        ctx.lineTo(zeroX, H - pad.bottom);
+        ctx.stroke();
+      }
+
+      // Axis ticks & numbers
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx += xStep) {
+        if (gx === 0) continue;
+        ctx.fillText(String(gx), toX(gx), Math.min(H - pad.bottom + 6, Math.max(pad.top, zeroY + 6)));
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let gy = Math.ceil(yMin / yStep) * yStep; gy <= Math.floor(yMax); gy += yStep) {
+        if (gy === 0) continue;
+        ctx.fillText(String(gy), pad.left - 8, toY(gy));
+      }
+
+      // Clip to plot area for curves
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      // Draw Function Curve
+      ctx.strokeStyle = '#4f46e5';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      if (question.type === 'floor') {
+        // Draw step segments with solid left dot, hollow right dot
+        for (let k = Math.floor(xMin) - 1; k <= Math.ceil(xMax); k++) {
+          const x1 = toX(k);
+          const x2 = toX(k + 1);
+          const py = toY(k);
+          ctx.beginPath();
+          ctx.moveTo(x1, py);
+          ctx.lineTo(x2, py);
+          ctx.stroke();
+
+          // Left solid endpoint
+          ctx.fillStyle = '#4f46e5';
+          ctx.beginPath();
+          ctx.arc(x1, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Right hollow endpoint
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(x2, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#4f46e5';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.lineWidth = 3;
+        }
+      } else {
+        const samples = 400;
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i <= samples; i++) {
+          const x = xMin + (i / samples) * (xMax - xMin);
+          const y = question.fn(x);
+          const px = toX(x);
+          const py = toY(y);
+          if (!started) {
+            ctx.moveTo(px, py);
+            started = true;
+          } else {
+            ctx.lineTo(px, py);
+          }
+        }
+        ctx.stroke();
+      }
+
+      // Helper to draw a tangent segment centered at (x0, y0) with slope m
+      const drawTangentLine = (x0, y0, slope, color, dashed = false, spanX = 0.9) => {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.6;
+        if (dashed) ctx.setLineDash([6, 5]);
+        const dx = Math.abs(slope) > 8 ? spanX * 0.25 : spanX;
+        const x1 = x0 - dx;
+        const y1 = y0 - slope * dx;
+        const x2 = x0 + dx;
+        const y2 = y0 + slope * dx;
+        ctx.beginPath();
+        ctx.moveTo(toX(x1), toY(y1));
+        ctx.lineTo(toX(x2), toY(y2));
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // Draw candidate points & (on reveal) tangent lines
+      question.options.forEach((opt, idx) => {
+        const x0 = opt.x;
+        const y0 = question.fn(x0);
+        const px = toX(x0);
+        const py = toY(y0);
+        const color = OPTION_STYLES[idx].bgHex;
+
+        if (showTangents) {
+          const m = question.deriv(x0);
+          if (m !== null) {
+            drawTangentLine(x0, y0, m, color, false, question.type === 'floor' ? 0.45 : 0.85);
+          } else if (question.type === 'abs' && x0 === 2) {
+            // Left and right tangent rays at sharp corner x = 2
+            drawTangentLine(x0, y0, -1, '#ef4444', true, 1.1);
+            drawTangentLine(x0, y0, 1, '#2563eb', true, 1.1);
+          } else if (question.type === 'piecewise' && x0 === 1) {
+            // Left slope = 2, Right slope = -1
+            drawTangentLine(x0, y0, 2, '#ef4444', true, 0.95);
+            drawTangentLine(x0, y0, -1, '#2563eb', true, 1.1);
+          } else if (question.type === 'floor') {
+            // Vertical dashed marker for jump discontinuity
+            ctx.save();
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(px, pad.top);
+            ctx.lineTo(px, H - pad.bottom);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Draw candidate point marker
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Draw option badge label near point
+        const labelText = showTangents && question.deriv(x0) !== null
+          ? `${OPTION_STYLES[idx].label} (m=${question.deriv(x0)})`
+          : showTangents
+            ? `${OPTION_STYLES[idx].label} (不存在)`
+            : OPTION_STYLES[idx].label;
+
+        ctx.font = '700 11px Inter, Noto Sans TC, sans-serif';
+        const textW = ctx.measureText(labelText).width;
+        const boxW = textW + 12;
+        const boxH = 20;
+        let bx = px - boxW / 2;
+        let by = py - 28;
+        if (by < pad.top + 4) by = py + 12;
+        bx = Math.max(pad.left + 4, Math.min(W - pad.right - boxW - 4, bx));
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, boxW, boxH, 6);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, bx + boxW / 2, by + boxH / 2 + 0.5);
+      });
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 7. TIMER & LEADERBOARD CONFETTI
+    // =========================================================================
+    function getRemainingSeconds() {
+      if (!quizState.questionStartTime) return TOTAL_TIME;
+      const elapsed = (Date.now() - quizState.questionStartTime) / 1000;
+      return Math.max(0, Math.ceil(TOTAL_TIME - elapsed));
+    }
+
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function startTimer() {
+      stopTimer();
+      const tick = () => {
+        const rem = getRemainingSeconds();
+        const tVal = document.getElementById('teacher-timer-val');
+        const tBox = document.getElementById('teacher-timer-box');
+        const sVal = document.getElementById('student-timer-val');
+
+        if (tVal) tVal.textContent = rem;
+        if (sVal) sVal.textContent = rem;
+
+        if (tBox) {
+          if (rem <= 5 && rem > 0) {
+            tBox.classList.add('timer-urgent', 'from-rose-600', 'to-red-600');
+            tBox.classList.remove('from-indigo-600', 'to-violet-600');
+          } else {
+            tBox.classList.remove('timer-urgent', 'from-rose-600', 'to-red-600');
+            tBox.classList.add('from-indigo-600', 'to-violet-600');
+          }
+        }
+
+        if (rem <= 0 && quizState.phase === 'question') {
+          stopTimer();
+          if (userRole === 'teacher') {
+            updateQuizState({ phase: 'reveal' });
+          }
+        }
+      };
+
+      tick();
+      timerInterval = setInterval(tick, 250);
+    }
+
+    function startConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      canvas.classList.remove('hidden');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const ctx = canvas.getContext('2d');
+      const colors = ['#ef4444', '#3b82f6', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899'];
+      const pieces = Array.from({ length: 120 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * -canvas.height,
+        w: 7 + Math.random() * 6,
+        h: 10 + Math.random() * 8,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vy: 2.5 + Math.random() * 3.5,
+        vx: (Math.random() - 0.5) * 2,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.15
+      }));
+
+      let frames = 0;
+      const loop = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          if (p.y > canvas.height) {
+            p.y = -20;
+            p.x = Math.random() * canvas.width;
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 360) {
+          confettiAnimId = requestAnimationFrame(loop);
+        } else {
+          stopConfetti();
+        }
+      };
+      if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+      confettiAnimId = requestAnimationFrame(loop);
+    }
+
+    function stopConfetti() {
+      if (confettiAnimId) {
+        cancelAnimationFrame(confettiAnimId);
+        confettiAnimId = null;
+      }
+      const canvas = document.getElementById('confetti-canvas');
+      if (canvas) canvas.classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 8. RENDERING VIEWS (TEACHER, STUDENT, LEADERBOARD)
+    // =========================================================================
+    function renderCurrentRoleView(phaseChanged) {
+      if (userRole === 'teacher') {
+        renderTeacherView(phaseChanged);
+      } else if (userRole === 'student') {
+        renderStudentView(phaseChanged);
+      }
+    }
+
+    function renderLeaderboardHTML(containerEl, highlightStudentId = null) {
+      const ranked = Object.values(studentsMap).sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0));
+      const top3 = [ranked[1], ranked[0], ranked[2]]; // 2nd, 1st, 3rd visual podium order
+
+      const podiumCard = (student, rank, heightClass, medal, bgGrad) => {
+        if (!student) {
+          return `<div class="flex flex-col items-center justify-end opacity-40">
+            <div class="w-full ${heightClass} rounded-t-2xl bg-slate-200 flex items-center justify-center font-black text-slate-400 text-2xl">${medal}</div>
+          </div>`;
+        }
+        return `<div class="flex flex-col items-center justify-end">
+          <div class="text-center mb-2">
+            <div class="text-2xl sm:text-3xl">${medal}</div>
+            <div class="font-black text-slate-800 text-base sm:text-lg truncate max-w-[120px]">${student.name}</div>
+            <div class="text-xs font-semibold text-slate-500">${student.className}班 ${student.seatNo}號</div>
+            <div class="text-sm sm:text-base font-black text-indigo-700 mt-0.5">${student.totalScore || 0} 分</div>
+          </div>
+          <div class="w-full ${heightClass} rounded-t-2xl ${bgGrad} text-white font-black text-3xl flex items-center justify-center shadow-lg">
+            ${rank}
+          </div>
+        </div>`;
+      };
+
+      const rowsHtml = ranked.length === 0
+        ? `<tr><td colspan="5" class="py-8 text-center text-slate-400 font-semibold">尚無學生作答紀錄</td></tr>`
+        : ranked.map((s, idx) => {
+            const isMe = highlightStudentId && s.id === highlightStudentId;
+            return `<tr class="border-b border-slate-100 ${isMe ? 'bg-indigo-50/90 font-bold' : 'hover:bg-slate-50'}">
+              <td class="py-3 px-4 font-black text-slate-700">#${idx + 1}</td>
+              <td class="py-3 px-4 text-slate-600">${s.className} 班</td>
+              <td class="py-3 px-4 text-slate-600">${s.seatNo} 號</td>
+              <td class="py-3 px-4 font-bold text-slate-800">${s.name} ${isMe ? '<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-indigo-600 text-white">我</span>' : ''}</td>
+              <td class="py-3 px-4 text-right font-black text-indigo-700">${s.totalScore || 0} 分 <span class="text-xs text-slate-400 font-normal">(${s.correctCount || 0}/4題)</span></td>
+            </tr>`;
+          }).join('');
+
+      containerEl.innerHTML = `
+        <div class="glass-card rounded-3xl p-6 sm:p-8 text-center">
+          <span class="inline-block px-4 py-1 rounded-full bg-amber-100 text-amber-800 font-black text-sm mb-2">🎉 測驗結束</span>
+          <h2 class="text-3xl sm:text-4xl font-black text-slate-800 mb-8">最終榮譽排行榜</h2>
+          <div class="grid grid-cols-3 gap-3 sm:gap-6 max-w-2xl mx-auto items-end h-64 mb-4">
+            ${podiumCard(top3[0], 2, 'h-28', '🥈', 'bg-gradient-to-b from-slate-400 to-slate-500')}
+            ${podiumCard(top3[1], 1, 'h-40', '🥇', 'bg-gradient-to-b from-amber-400 to-amber-500')}
+            ${podiumCard(top3[2], 3, 'h-20', '🥉', 'bg-gradient-to-b from-orange-400 to-orange-500')}
+          </div>
+        </div>
+        <div class="glass-card rounded-3xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+            <h3 class="font-black text-slate-800 text-lg">📋 全班完整成績單</h3>
+            <span class="text-xs font-bold text-slate-500">共 ${ranked.length} 位學生</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm sm:text-base">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                  <th class="py-3 px-4">名次</th>
+                  <th class="py-3 px-4">班級</th>
+                  <th class="py-3 px-4">座號</th>
+                  <th class="py-3 px-4">姓名</th>
+                  <th class="py-3 px-4 text-right">總分</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTeacherView(phaseChanged) {
+      const students = Object.values(studentsMap);
+      document.getElementById('teacher-student-count').textContent = `${students.length} 人`;
+
+      const phaseNames = {
+        lobby: '等待學生加入',
+        question: `第 ${quizState.currentQuestionIndex + 1} 題作答中`,
+        reveal: `第 ${quizState.currentQuestionIndex + 1} 題答案解析`,
+        leaderboard: '最終排行榜'
+      };
+      document.getElementById('teacher-phase-label').textContent = phaseNames[quizState.phase] || '';
+
+      // Control buttons visibility
+      const btnStart = document.getElementById('btn-teacher-start');
+      const btnReveal = document.getElementById('btn-teacher-reveal');
+      const btnNext = document.getElementById('btn-teacher-next');
+      const btnBoard = document.getElementById('btn-teacher-leaderboard');
+
+      btnStart.classList.toggle('hidden', quizState.phase !== 'lobby');
+      btnReveal.classList.toggle('hidden', quizState.phase !== 'question');
+      btnNext.classList.toggle('hidden', !(quizState.phase === 'reveal' && quizState.currentQuestionIndex < QUESTIONS.length - 1));
+      btnBoard.classList.toggle('hidden', !(quizState.phase === 'reveal' && quizState.currentQuestionIndex === QUESTIONS.length - 1));
+
+      // Sub-panels visibility
+      const lobbyPanel = document.getElementById('teacher-lobby-panel');
+      const quizPanel = document.getElementById('teacher-quiz-panel');
+      const boardPanel = document.getElementById('teacher-leaderboard-panel');
+
+      lobbyPanel.classList.toggle('hidden', quizState.phase !== 'lobby');
+      quizPanel.classList.toggle('hidden', !(quizState.phase === 'question' || quizState.phase === 'reveal'));
+      boardPanel.classList.toggle('hidden', quizState.phase !== 'leaderboard');
+
+      if (quizState.phase === 'lobby') {
+        stopTimer();
+        stopConfetti();
+        const container = document.getElementById('teacher-lobby-students');
+        const empty = document.getElementById('teacher-lobby-empty');
+        empty.classList.toggle('hidden', students.length > 0);
+        container.innerHTML = students
+          .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0))
+          .map((s) => `
+            <div class="px-3.5 py-2.5 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center gap-2.5 shadow-sm">
+              <div class="w-8 h-8 rounded-full bg-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0">${s.seatNo}</div>
+              <div class="min-w-0">
+                <div class="font-bold text-slate-800 text-sm truncate">${s.name}</div>
+                <div class="text-[11px] font-semibold text-indigo-600">${s.className} 班</div>
+              </div>
+            </div>
+          `).join('');
+      } else if (quizState.phase === 'question' || quizState.phase === 'reveal') {
+        stopConfetti();
+        const q = QUESTIONS[quizState.currentQuestionIndex];
+        const qKey = `q${q.id}`;
+        const isReveal = quizState.phase === 'reveal';
+
+        document.getElementById('teacher-q-badge').textContent = `第 ${quizState.currentQuestionIndex + 1} / ${QUESTIONS.length} 題`;
+        document.getElementById('teacher-q-tag').textContent = q.tag;
+        document.getElementById('teacher-q-prompt').textContent = q.prompt;
+        renderKaTeX(document.getElementById('teacher-formula-display'), q.formulaTex);
+
+        document.getElementById('teacher-graph-subtitle').textContent = isReveal ? '已顯示各點切線與斜率' : '觀察四個候選點';
+
+        // Options legend
+        document.getElementById('teacher-options-legend').innerHTML = q.options.map((opt, idx) => {
+          const st = OPTION_STYLES[idx];
+          const isCorrect = q.correctIndices.includes(idx);
+          const ring = isReveal && isCorrect ? 'ring-2 ring-emerald-500 bg-emerald-50 border-emerald-300' : st.lightBg;
+          return `
+            <div class="px-3 py-2 rounded-xl border font-bold text-sm flex items-center justify-between ${ring}">
+              <span><span class="mr-1">${st.symbol}</span>${st.label}. ${opt.text}</span>
+              ${isReveal && isCorrect ? '<span class="text-emerald-600 font-black">✓</span>' : ''}
+            </div>
+          `;
+        }).join('');
+
+        // Answered ratio
+        const answeredCount = students.filter((s) => s.answers && s.answers[qKey] !== undefined).length;
+        document.getElementById('teacher-answered-ratio').textContent = `${answeredCount} / ${students.length}`;
+
+        // Toggle Live Progress vs Reveal Panel
+        document.getElementById('teacher-live-progress').classList.toggle('hidden', isReveal);
+        document.getElementById('teacher-reveal-panel').classList.toggle('hidden', !isReveal);
+
+        if (!isReveal) {
+          startTimer();
+          document.getElementById('teacher-live-student-grid').innerHTML = students.length === 0
+            ? `<div class="col-span-full text-center py-8 text-slate-400 text-sm font-semibold">尚無學生加入</div>`
+            : students.map((s) => {
+                const done = s.answers && s.answers[qKey] !== undefined;
+                return `
+                  <div class="px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between transition ${done ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-400'}">
+                    <span class="truncate">${s.seatNo}號 ${s.name}</span>
+                    <span>${done ? '✅' : '⏳'}</span>
+                  </div>
+                `;
+              }).join('');
+        } else {
+          stopTimer();
+          document.getElementById('teacher-timer-val').textContent = '0';
+          const counts = [0, 0, 0, 0];
+          students.forEach((s) => {
+            if (s.answers && s.answers[qKey] !== undefined) {
+              const idx = s.answers[qKey].optionIndex;
+              if (idx >= 0 && idx < 4) counts[idx]++;
+            }
+          });
+          const maxCount = Math.max(1, ...counts);
+          document.getElementById('teacher-bar-chart').innerHTML = counts.map((c, idx) => {
+            const st = OPTION_STYLES[idx];
+            const isCorrect = q.correctIndices.includes(idx);
+            const pct = Math.round((c / maxCount) * 100);
+            return `
+              <div class="flex flex-col items-center h-full justify-end">
+                <div class="text-sm font-black text-slate-700 mb-1">${c}人 ${isCorrect ? '✅' : ''}</div>
+                <div class="w-full max-w-[56px] rounded-t-xl ${st.barBg} bar-fill shadow-md" style="height: ${Math.max(8, pct)}%"></div>
+                <div class="mt-2 text-xs font-black text-slate-600">${st.label}</div>
+              </div>
+            `;
+          }).join('');
+          document.getElementById('teacher-explanation-text').textContent = q.explanation;
+        }
+
+        // Draw graph after layout settles
+        requestAnimationFrame(() => drawQuestionGraph('teacher-canvas', q, isReveal));
+      } else if (quizState.phase === 'leaderboard') {
+        stopTimer();
+        renderLeaderboardHTML(boardPanel, null);
+        if (phaseChanged) startConfetti();
+      }
+    }
+
+    function renderStudentView(phaseChanged) {
+      const myData = studentsMap[studentDocId];
+      if (!myData && studentProfile) {
+        saveStudentRecord(studentDocId, {
+          className: studentProfile.className,
+          seatNo: Number(studentProfile.seatNo) || studentProfile.seatNo,
+          name: studentProfile.name,
+          totalScore: 0,
+          correctCount: 0,
+          answers: {},
+          joinedAt: Date.now()
+        });
+      }
+
+      document.getElementById('student-total-score').textContent = myData ? (myData.totalScore || 0) : 0;
+
+      const lobbyPanel = document.getElementById('student-lobby-panel');
+      const quizPanel = document.getElementById('student-quiz-panel');
+      const boardPanel = document.getElementById('student-leaderboard-panel');
+
+      lobbyPanel.classList.toggle('hidden', quizState.phase !== 'lobby');
+      quizPanel.classList.toggle('hidden', !(quizState.phase === 'question' || quizState.phase === 'reveal'));
+      boardPanel.classList.toggle('hidden', quizState.phase !== 'leaderboard');
+
+      if (quizState.phase === 'lobby') {
+        stopTimer();
+        stopConfetti();
+      } else if (quizState.phase === 'question' || quizState.phase === 'reveal') {
+        stopConfetti();
+        const q = QUESTIONS[quizState.currentQuestionIndex];
+        const qKey = `q${q.id}`;
+        const isReveal = quizState.phase === 'reveal';
+        const myAns = myData && myData.answers ? myData.answers[qKey] : undefined;
+
+        document.getElementById('student-q-badge').textContent = `第 ${quizState.currentQuestionIndex + 1} / ${QUESTIONS.length} 題`;
+        document.getElementById('student-q-prompt').textContent = q.prompt;
+        renderKaTeX(document.getElementById('student-formula-display'), q.formulaTex);
+
+        const optionsGrid = document.getElementById('student-options-grid');
+        const lockedBanner = document.getElementById('student-locked-banner');
+        const feedbackBanner = document.getElementById('student-feedback-banner');
+
+        if (!isReveal) {
+          startTimer();
+          feedbackBanner.classList.add('hidden');
+          if (myAns !== undefined) {
+            optionsGrid.classList.add('hidden');
+            lockedBanner.classList.remove('hidden');
+            const chosenOpt = q.options[myAns.optionIndex];
+            document.getElementById('student-locked-choice').textContent = `您選擇了：${OPTION_STYLES[myAns.optionIndex].label}. ${chosenOpt.text}`;
+          } else {
+            lockedBanner.classList.add('hidden');
+            optionsGrid.classList.remove('hidden');
+            optionsGrid.innerHTML = q.options.map((opt, idx) => {
+              const st = OPTION_STYLES[idx];
+              return `
+                <button type="button" data-opt-idx="${idx}" class="student-opt-btn kahoot-btn ${st.btnClass} text-white rounded-2xl p-4 sm:p-5 flex items-center gap-3 text-left font-black text-lg sm:text-xl">
+                  <span class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl shrink-0">${st.symbol}</span>
+                  <span>${st.label}. ${opt.text}</span>
+                </button>
+              `;
+            }).join('');
+
+            optionsGrid.querySelectorAll('.student-opt-btn').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const idx = Number(btn.getAttribute('data-opt-idx'));
+                handleStudentAnswer(idx);
+              });
+            });
+          }
+        } else {
+          stopTimer();
+          document.getElementById('student-timer-val').textContent = '0';
+          optionsGrid.classList.add('hidden');
+          lockedBanner.classList.add('hidden');
+          feedbackBanner.classList.remove('hidden');
+
+          const isCorrect = myAns && myAns.isCorrect;
+          feedbackBanner.className = `rounded-3xl p-5 sm:p-6 text-white shadow-lg space-y-2 ${isCorrect ? 'bg-gradient-to-r from-emerald-500 to-teal-600' : 'bg-gradient-to-r from-rose-500 to-red-600'}`;
+          document.getElementById('student-feedback-title').textContent = myAns === undefined ? '⏰ 未作答' : isCorrect ? '🎉 答對了！' : '❌ 答錯了';
+          document.getElementById('student-feedback-points').textContent = `+${myAns ? myAns.points : 0} 分`;
+          document.getElementById('student-feedback-explain').textContent = q.explanation;
+        }
+
+        requestAnimationFrame(() => drawQuestionGraph('student-canvas', q, isReveal));
+      } else if (quizState.phase === 'leaderboard') {
+        stopTimer();
+        renderLeaderboardHTML(boardPanel, studentDocId);
+        if (phaseChanged) startConfetti();
+      }
+    }
+
+    async function handleStudentAnswer(optionIndex) {
+      if (!studentDocId || quizState.phase !== 'question') return;
+      const q = QUESTIONS[quizState.currentQuestionIndex];
+      const qKey = `q${q.id}`;
+      const myData = studentsMap[studentDocId] || { totalScore: 0, correctCount: 0, answers: {} };
+      if (myData.answers && myData.answers[qKey] !== undefined) return;
+
+      const timeLeft = getRemainingSeconds();
+      const isCorrect = q.correctIndices.includes(optionIndex);
+      const points = isCorrect ? 500 + Math.round(500 * (timeLeft / TOTAL_TIME)) : 0;
+
+      const updatedAnswers = { ...(myData.answers || {}) };
+      updatedAnswers[qKey] = { optionIndex, isCorrect, points, timeLeft };
+
+      await updateStudentRecord(studentDocId, {
+        answers: updatedAnswers,
+        totalScore: (myData.totalScore || 0) + points,
+        correctCount: (myData.correctCount || 0) + (isCorrect ? 1 : 0)
+      });
+    }
+
+    // =========================================================================
+    // 9. ROLE NAVIGATION & EVENT BINDINGS
+    // =========================================================================
+    function enterRole(role) {
+      userRole = role;
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('view-teacher').classList.toggle('hidden', role !== 'teacher');
+      document.getElementById('view-student').classList.toggle('hidden', role !== 'student');
+
+      const headerInfo = document.getElementById('user-header-info');
+      headerInfo.classList.remove('hidden');
+      headerInfo.classList.add('flex');
+
+      const roleBadge = document.getElementById('header-role-badge');
+      if (role === 'teacher') {
+        roleBadge.textContent = '👩‍🏫 教師控制台';
+      } else if (studentProfile) {
+        roleBadge.textContent = `👨‍🎓 ${studentProfile.className}班 ${studentProfile.seatNo}號 ${studentProfile.name}`;
+        document.getElementById('student-profile-name').textContent = studentProfile.name;
+        document.getElementById('student-profile-meta').textContent = `${studentProfile.className} 班・座號 ${studentProfile.seatNo} 號`;
+      }
+
+      renderCurrentRoleView(true);
+    }
+
+    function logoutRole() {
+      stopTimer();
+      stopConfetti();
+      userRole = null;
+      document.getElementById('view-login').classList.remove('hidden');
+      document.getElementById('view-teacher').classList.add('hidden');
+      document.getElementById('view-student').classList.add('hidden');
+      document.getElementById('user-header-info').classList.add('hidden');
+      document.getElementById('user-header-info').classList.remove('flex');
+      document.getElementById('input-teacher-pwd').value = '';
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // Tab switching
+      const tabStudent = document.getElementById('tab-student');
+      const tabTeacher = document.getElementById('tab-teacher');
+      const formStudent = document.getElementById('form-student-login');
+      const formTeacher = document.getElementById('form-teacher-login');
+
+      tabStudent.addEventListener('click', () => {
+        tabStudent.className = 'py-3 rounded-2xl font-bold text-base transition bg-white text-indigo-700 shadow-sm';
+        tabTeacher.className = 'py-3 rounded-2xl font-bold text-base transition text-slate-500 hover:text-slate-700';
+        formStudent.classList.remove('hidden');
+        formTeacher.classList.add('hidden');
+      });
+
+      tabTeacher.addEventListener('click', () => {
+        tabTeacher.className = 'py-3 rounded-2xl font-bold text-base transition bg-white text-indigo-700 shadow-sm';
+        tabStudent.className = 'py-3 rounded-2xl font-bold text-base transition text-slate-500 hover:text-slate-700';
+        formTeacher.classList.remove('hidden');
+        formStudent.classList.add('hidden');
+        document.getElementById('input-teacher-pwd').focus();
+      });
+
+      // Teacher Login Submit (NEVER blocked by Firebase status)
+      formTeacher.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pwd = document.getElementById('input-teacher-pwd').value.trim();
+        if (pwd === TEACHER_PASSWORD) {
+          enterRole('teacher');
+          showToast('已進入教師大屏控制台！', 'success');
+        } else {
+          showToast('教師密碼錯誤，請重新輸入！', 'error');
+        }
+      });
+
+      // Student Login Submit (NEVER blocked by Firebase status)
+      formStudent.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const className = document.getElementById('input-class').value.trim();
+        const seatNo = document.getElementById('input-seat').value.trim();
+        const name = document.getElementById('input-name').value.trim();
+        if (!className || !seatNo || !name) return;
+
+        const safeId = `s_${className}_${seatNo}_${name}`.replace(/[.#$\[\]\/]/g, '').replace(/[^a-zA-Z0-9_\u4e00-\u9fa5]/g, '');
+        studentDocId = safeId;
+        studentProfile = { className, seatNo, name };
+
+        if (!studentsMap[safeId]) {
+          await saveStudentRecord(safeId, {
+            className,
+            seatNo: Number(seatNo) || seatNo,
+            name,
+            totalScore: 0,
+            correctCount: 0,
+            answers: {},
+            joinedAt: Date.now()
+          });
+        }
+
+        enterRole('student');
+        showToast(`歡迎 ${className} 班 ${seatNo} 號 ${name} 加入課堂！`, 'success');
+      });
+
+      // Logout button
+      document.getElementById('logout-btn').addEventListener('click', logoutRole);
+
+      // Teacher control buttons
+      document.getElementById('btn-teacher-start').addEventListener('click', () => {
+        setQuizState({
+          phase: 'question',
+          currentQuestionIndex: 0,
+          questionStartTime: Date.now(),
+          sessionVersion: quizState.sessionVersion
+        });
+      });
+
+      document.getElementById('btn-teacher-reveal').addEventListener('click', () => {
+        updateQuizState({ phase: 'reveal' });
+      });
+
+      document.getElementById('btn-teacher-next').addEventListener('click', () => {
+        const nextIdx = quizState.currentQuestionIndex + 1;
+        if (nextIdx < QUESTIONS.length) {
+          updateQuizState({
+            phase: 'question',
+            currentQuestionIndex: nextIdx,
+            questionStartTime: Date.now()
+          });
+        }
+      });
+
+      document.getElementById('btn-teacher-leaderboard').addEventListener('click', () => {
+        updateQuizState({ phase: 'leaderboard' });
+      });
+
+      document.getElementById('btn-teacher-reset').addEventListener('click', async () => {
+        const ok = await showConfirmModal(
+          '重置本場測驗',
+          '這將會清除所有已加入學生的名單與作答紀錄，並回到等待大廳。確定要重置嗎？'
+        );
+        if (!ok) return;
+        await clearAllStudents();
+        await setQuizState({
+          phase: 'lobby',
+          currentQuestionIndex: 0,
+          questionStartTime: 0,
+          sessionVersion: (quizState.sessionVersion || 1) + 1
+        });
+        showToast('已重置測驗並清空學生資料', 'success');
+      });
+
+      // Redraw canvas on window resize
+      window.addEventListener('resize', () => {
+        if (quizState.phase === 'question' || quizState.phase === 'reveal') {
+          const q = QUESTIONS[quizState.currentQuestionIndex];
+          const isReveal = quizState.phase === 'reveal';
+          if (userRole === 'teacher') drawQuestionGraph('teacher-canvas', q, isReveal);
+          if (userRole === 'student') drawQuestionGraph('student-canvas', q, isReveal);
+        }
+      });
+
+      // Initialize Firebase RTDB
+      initFirebase();
+    });
+  </script>
+</body>
+</html>
